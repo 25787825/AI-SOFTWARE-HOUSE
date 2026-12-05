@@ -1,0 +1,22 @@
+{
+  "company_name": "Desi AI Software House",
+  "owner": "25787825",
+  "websites": [
+    {
+      "id": "desi-hood-cars",
+      "repo": "25787825/desi-hood-cars",
+      "url": "https://desi-hood-cars.vercel.app",
+      "type": "Car Selling Website",
+      "language": "Urdu + English",
+      "goal": "Get more dealers, FREE registration"
+    },
+    {
+      "id": "shining-stars-pre-school",
+      "repo": "25787825/shining-stars-pre-school",
+      "url": "https://shining-stars-pre-school.vercel.app",
+      "type": "School Website",
+      "language": "Urdu + English",
+      "goal": "Get more admissions, attract parents"
+    }
+  ]
+}

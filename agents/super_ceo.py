@@ -3,6 +3,8 @@ class SuperCEO:
         print("SuperCEO Agent Started...")
 
     def run_daily_check(self, site):
-        print(f"CEO Checking: {site['name']} - {site['url']}")
+        name = site.get("name", site.get("id", "website"))
+        url = site.get("url", "")
+        print(f"CEO Checking: {name} - {url}")
         print("Status: Website is live")
         return True

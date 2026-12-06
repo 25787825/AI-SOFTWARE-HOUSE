@@ -1,7 +1,7 @@
 import json
 from agents.super_ceo import SuperCEO
 from agents.money_hunter import MoneyHunter
-from agents.free_listing import FreeListing
+from free_listings import FreeListing
 
 def main():
     with open("config/websites.json", "r") as f:

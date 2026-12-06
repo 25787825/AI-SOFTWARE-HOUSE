@@ -1,21 +1,20 @@
 import json
-from datetime import datetime
+from agents.super_ceo import SuperCEO
 
-Load the list of websites from config
-with open("config/websites.json") as f:
-    config = json.load(f)
+def main():
+    # Load the list of websites from config
+    with open("config/websites.json", "r") as f:
+        config = json.load(f)
 
-print(f"--- {config['company_name']} - Daily Report {datetime.now()} ---")
+    print(f"Starting daily check for {config['company_name']}")
 
-for site in config["websites"]:
-    print(f"\nChecking: {site['id']}")
-    print(f"Repo: {site['repo']}")
-    print(f"URL: {site['url']}")
-    print(f"Goal: {site['goal']}")
-    # Super CEO Agent will check each website here:
-    # 1. Is the website live?
-    # 2. Are there any new issues?
-    # 3. What is today's idea?
-    # 4. What is today's Facebook post?
+    ceo = SuperCEO()
 
-print("\nDONE - Report is ready. Send it to GitHub Issues.")
+    for site in config["websites"]:
+        print(f"\nChecking {site['id']}...")
+        ceo.run_daily_check(site)
+
+    print("\nDaily check complete!")
+
+if __name__ == "__main__":
+    main()

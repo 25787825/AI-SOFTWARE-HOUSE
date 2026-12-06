@@ -1,9 +1,8 @@
 name: AI Software House - Daily Run
-
 on:
   schedule:
-    - cron: '0 4 * * *' # Every day at 9 AM Pakistan Time
-  workflow_dispatch: # Allow manual run
+    - cron: '0 4 * * *'
+  workflow_dispatch:
 
 jobs:
   daily-check:
@@ -14,6 +13,8 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Install requirements
+        run: pip install -r requirements.txt
       - name: Run Super CEO
         run: python main.py
         env:

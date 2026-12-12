@@ -1,0 +1,222 @@
+{
+  "catalogue_version": "1.0.0",
+  "currency": "USD",
+  "services": [
+    {
+      "id": "website-development",
+      "number": 1,
+      "name": "Website Development",
+      "category": "Web Engineering",
+      "description": "Custom responsive corporate and small-business websites built for speed, accessibility, and lead conversion.",
+      "target_industries": ["shops", "manufacturers", "small_businesses", "hotels", "restaurants"],
+      "base_price_usd": 650,
+      "price_range_usd": { "min": 500, "max": 1800 },
+      "estimated_weeks": 2,
+      "recurring_maintenance_usd": 49,
+      "deliverables": [
+        "Responsive multi-page website",
+        "Contact & inquiry form",
+        "Basic on-page SEO setup",
+        "SSL & deployment configuration"
+      ]
+    },
+    {
+      "id": "ecommerce-websites",
+      "number": 2,
+      "name": "E-commerce Websites",
+      "category": "Web Engineering",
+      "description": "Full online storefronts with product catalog, cart, order management, and payment gateway integration.",
+      "target_industries": ["shops", "pharmacies", "manufacturers", "small_businesses"],
+      "base_price_usd": 1400,
+      "price_range_usd": { "min": 1000, "max": 4500 },
+      "estimated_weeks": 4,
+      "recurring_maintenance_usd": 99,
+      "deliverables": [
+        "Product catalog & category filtering",
+        "Shopping cart & checkout flow",
+        "Order & inventory management dashboard",
+        "Payment gateway integration"
+      ]
+    },
+    {
+      "id": "school-management-websites",
+      "number": 3,
+      "name": "School Management Websites",
+      "category": "Industry Solutions",
+      "description": "Admissions-ready school websites paired with student, fee, attendance, and parent communication portals.",
+      "target_industries": ["schools"],
+      "base_price_usd": 1200,
+      "price_range_usd": { "min": 900, "max": 3500 },
+      "estimated_weeks": 3,
+      "recurring_maintenance_usd": 79,
+      "deliverables": [
+        "School public website & online admissions form",
+        "Student & class records module",
+        "Attendance & fee tracking",
+        "Noticeboard & parent announcements"
+      ]
+    },
+    {
+      "id": "hospital-and-medical-websites",
+      "number": 4,
+      "name": "Hospital and Medical Websites",
+      "category": "Industry Solutions",
+      "description": "Patient-friendly clinic, hospital, and pharmacy websites with doctor directories and appointment booking.",
+      "target_industries": ["hospitals", "clinics", "pharmacies"],
+      "base_price_usd": 1350,
+      "price_range_usd": { "min": 1000, "max": 4000 },
+      "estimated_weeks": 4,
+      "recurring_maintenance_usd": 89,
+      "deliverables": [
+        "Department & doctor profile directory",
+        "Online appointment request workflow",
+        "Service & diagnostic information pages",
+        "Accessibility and mobile-first optimization"
+      ]
+    },
+    {
+      "id": "real-estate-websites",
+      "number": 5,
+      "name": "Real Estate Websites",
+      "category": "Industry Solutions",
+      "description": "Property listing portals with map/location filters, agent profiles, and buyer inquiry capture.",
+      "target_industries": ["real_estate"],
+      "base_price_usd": 1300,
+      "price_range_usd": { "min": 950, "max": 3800 },
+      "estimated_weeks": 3,
+      "recurring_maintenance_usd": 85,
+      "deliverables": [
+        "Searchable property listings (buy/rent)",
+        "Agent directory & lead capture forms",
+        "High-resolution gallery & neighborhood pages",
+        "CRM webhook / email inquiry routing"
+      ]
+    },
+    {
+      "id": "car-selling-websites",
+      "number": 6,
+      "name": "Car Selling Websites",
+      "category": "Industry Solutions",
+      "description": "Automotive showroom & dealership portals featuring vehicle inventory, specs, comparison, and test-drive leads.",
+      "target_industries": ["car_dealers"],
+      "base_price_usd": 1150,
+      "price_range_usd": { "min": 850, "max": 3200 },
+      "estimated_weeks": 3,
+      "recurring_maintenance_usd": 75,
+      "deliverables": [
+        "Vehicle inventory management & filters",
+        "Dealer & showroom profile pages",
+        "Inquiry & test-drive booking forms",
+        "Local SEO schema for automotive listings"
+      ]
+    },
+    {
+      "id": "seo-and-search-engine-optimization",
+      "number": 7,
+      "name": "SEO and Search Engine Optimization",
+      "category": "Growth & Visibility",
+      "description": "Technical SEO audits, keyword architecture, local search optimization, and structured metadata.",
+      "target_industries": ["schools", "hospitals", "clinics", "pharmacies", "real_estate", "hotels", "restaurants", "car_dealers", "shops", "manufacturers", "small_businesses"],
+      "base_price_usd": 450,
+      "price_range_usd": { "min": 350, "max": 1500 },
+      "estimated_weeks": 2,
+      "recurring_maintenance_usd": 250,
+      "deliverables": [
+        "Technical SEO & Core Web Vitals audit",
+        "Keyword strategy & page mapping",
+        "On-page metadata & schema markup",
+        "Local directory & search console readiness"
+      ]
+    },
+    {
+      "id": "ai-automation",
+      "number": 8,
+      "name": "AI Automation",
+      "category": "AI & Automation",
+      "description": "Workflow automation, AI customer support assistants, lead qualification pipelines, and automated reporting.",
+      "target_industries": ["schools", "hospitals", "clinics", "real_estate", "hotels", "car_dealers", "manufacturers", "small_businesses"],
+      "base_price_usd": 1500,
+      "price_range_usd": { "min": 1000, "max": 5000 },
+      "estimated_weeks": 3,
+      "recurring_maintenance_usd": 120,
+      "deliverables": [
+        "Workflow audit & automation blueprint",
+        "AI assistant / lead routing integration",
+        "Human-in-the-loop approval controls",
+        "Audit logging & monitoring dashboard"
+      ]
+    },
+    {
+      "id": "business-management-systems",
+      "number": 9,
+      "name": "Business Management Systems",
+      "category": "Enterprise & Operations",
+      "description": "Custom CRM, inventory, invoicing, staff, and operations portals tailored to business workflows.",
+      "target_industries": ["manufacturers", "hospitals", "clinics", "pharmacies", "schools", "real_estate", "car_dealers", "shops"],
+      "base_price_usd": 2200,
+      "price_range_usd": { "min": 1500, "max": 7500 },
+      "estimated_weeks": 6,
+      "recurring_maintenance_usd": 150,
+      "deliverables": [
+        "Role-based staff & admin portal",
+        "Operations, inventory & billing modules",
+        "Exportable management reports",
+        "Database backup & security hardening"
+      ]
+    },
+    {
+      "id": "digital-marketing",
+      "number": 10,
+      "name": "Digital Marketing",
+      "category": "Growth & Visibility",
+      "description": "Multi-channel social content calendars, promotional creative campaigns, and landing page conversion funnels.",
+      "target_industries": ["schools", "hospitals", "clinics", "real_estate", "hotels", "restaurants", "car_dealers", "shops", "small_businesses"],
+      "base_price_usd": 550,
+      "price_range_usd": { "min": 400, "max": 2000 },
+      "estimated_weeks": 2,
+      "recurring_maintenance_usd": 300,
+      "deliverables": [
+        "Monthly social media content calendar",
+        "Promotional post & visual brief assets",
+        "Campaign copy & CTA optimization",
+        "Transparent performance tracking report"
+      ]
+    },
+    {
+      "id": "website-maintenance",
+      "number": 11,
+      "name": "Website Maintenance",
+      "category": "Reliability & Support",
+      "description": "Proactive uptime monitoring, dependency updates, backups, security checks, and technical bug fixes.",
+      "target_industries": ["schools", "hospitals", "clinics", "pharmacies", "real_estate", "hotels", "restaurants", "car_dealers", "shops", "manufacturers", "small_businesses"],
+      "base_price_usd": 150,
+      "price_range_usd": { "min": 99, "max": 450 },
+      "estimated_weeks": 1,
+      "recurring_maintenance_usd": 150,
+      "deliverables": [
+        "24/7 uptime & SSL monitoring",
+        "Monthly security & dependency patches",
+        "Technical error diagnostics & fixes",
+        "Monthly health & uptime report"
+      ]
+    },
+    {
+      "id": "custom-software-development",
+      "number": 12,
+      "name": "Custom Software Development",
+      "category": "Web Engineering",
+      "description": "Bespoke web applications, API integrations, and scalable cloud backends engineered to exact specifications.",
+      "target_industries": ["manufacturers", "hospitals", "real_estate", "schools", "small_businesses"],
+      "base_price_usd": 2800,
+      "price_range_usd": { "min": 2000, "max": 12000 },
+      "estimated_weeks": 8,
+      "recurring_maintenance_usd": 199,
+      "deliverables": [
+        "Architecture specification & database schema",
+        "Tested backend API & frontend UI",
+        "CI/CD & automated test suite",
+        "Deployment & documentation handoff"
+      ]
+    }
+  ]
+}

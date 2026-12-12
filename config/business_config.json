@@ -1,0 +1,99 @@
+{
+  "company_name": "Desi AI Software House",
+  "brand_tagline": "AI-Powered Software, Web & Automation Solutions",
+  "owner": "25787825",
+  "default_currency": "USD",
+  "emergency_stop": false,
+  "allow_external_dispatch": false,
+  "database": {
+    "sqlite_path": "data/business.db",
+    "prefer_postgres_if_configured": true
+  },
+  "locks": {
+    "lock_dir": "data/locks",
+    "lock_ttl_seconds": 3600
+  },
+  "compliance": {
+    "user_agent": "DesiAISoftwareHouseBot/1.0 (+https://github.com/25787825/AI-SOFTWARE-HOUSE)",
+    "respect_robots_txt": true,
+    "request_delay_seconds": 1.5,
+    "request_timeout_seconds": 15,
+    "require_approval_for": [
+      "external_email",
+      "external_message",
+      "proposal_send",
+      "marketing_publish",
+      "payment_action",
+      "production_deploy",
+      "invoice_issue"
+    ]
+  },
+  "agents": {
+    "business_hunter": {
+      "enabled": true,
+      "cities_per_run": 3,
+      "max_results_per_city_industry": 10,
+      "inspect_existing_websites": true,
+      "target_industries": [
+        "schools",
+        "hospitals",
+        "clinics",
+        "pharmacies",
+        "real_estate",
+        "hotels",
+        "restaurants",
+        "car_dealers",
+        "shops",
+        "manufacturers",
+        "small_businesses"
+      ],
+      "target_locations": [
+        { "city": "Lahore", "country": "Pakistan" },
+        { "city": "Karachi", "country": "Pakistan" },
+        { "city": "Islamabad", "country": "Pakistan" },
+        { "city": "Rawalpindi", "country": "Pakistan" },
+        { "city": "Faisalabad", "country": "Pakistan" },
+        { "city": "Dubai", "country": "United Arab Emirates" },
+        { "city": "Abu Dhabi", "country": "United Arab Emirates" },
+        { "city": "Riyadh", "country": "Saudi Arabia" },
+        { "city": "London", "country": "United Kingdom" },
+        { "city": "Manchester", "country": "United Kingdom" },
+        { "city": "Toronto", "country": "Canada" },
+        { "city": "New York", "country": "United States" },
+        { "city": "Houston", "country": "United States" },
+        { "city": "Sydney", "country": "Australia" },
+        { "city": "Doha", "country": "Qatar" }
+      ]
+    },
+    "sales_manager": {
+      "enabled": true,
+      "min_qualification_score": 50,
+      "max_proposals_per_run": 10,
+      "default_follow_up_days": 3,
+      "proposal_validity_days": 14
+    },
+    "marketing_manager": {
+      "enabled": true,
+      "posts_per_run": 4,
+      "posters_per_run": 2,
+      "calendar_days": 14,
+      "channels": ["LinkedIn", "Facebook", "Instagram", "X"]
+    },
+    "development_manager": {
+      "enabled": true,
+      "check_managed_websites": true,
+      "run_tests": true,
+      "auto_deploy": false
+    },
+    "finance_manager": {
+      "enabled": true,
+      "require_verified_payment": true,
+      "default_tax_rate_percent": 0.0
+    },
+    "super_ceo": {
+      "enabled": true,
+      "daily_report_dir": "reports/executive",
+      "weekly_report_dir": "reports/executive"
+    }
+  }
+}

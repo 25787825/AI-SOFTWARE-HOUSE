@@ -5,8 +5,15 @@ from typing import Any, Dict, List
 
 
 class SuperCEO:
-    def __init__(self, db=None, config: Dict[str, Any] | None = None, base_dir: Path | str | None = None):
-        print("SuperCEO Agent Started...")
+    def __init__(
+        self,
+        db=None,
+        config: Dict[str, Any] | None = None,
+        base_dir: Path | str | None = None,
+        quiet: bool = False,
+    ):
+        if not quiet:
+            print("SuperCEO Agent Started...")
         self.db = db
         self.config = config
         self.base_dir = Path(base_dir) if base_dir else Path(__file__).resolve().parent.parent

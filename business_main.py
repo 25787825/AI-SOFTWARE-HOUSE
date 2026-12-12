@@ -103,7 +103,7 @@ def _dispatch_job(
     marketing = MarketingManagerAgent(db, config=config, base_dir=base_dir)
     dev = DevelopmentManagerAgent(db, config=config, base_dir=base_dir)
     finance = FinanceManagerAgent(db, config=config, base_dir=base_dir)
-    ceo = SuperCEO(db=db, config=config, base_dir=base_dir)
+    ceo = SuperCEO(db=db, config=config, base_dir=base_dir, quiet=True)
 
     if job_name == "lead_discovery":
         res = hunter.run_discovery(max_cities=max_cities, dry_run=dry_run)

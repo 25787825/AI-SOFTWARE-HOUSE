@@ -1,0 +1,24 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Runtime database, locks, and emergency stop sentinel
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/locks/
+data/EMERGENCY_STOP
+
+# OS & editor files
+.DS_Store
+Thumbs.db

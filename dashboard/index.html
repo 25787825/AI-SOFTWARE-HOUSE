@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Desi AI Software House — Central Business Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 id="companyTitle">Desi AI Software House</h1>
+      <p class="subtitle">Central AI Business Operations, Pipeline, Approvals &amp; Finance Dashboard</p>
+    </div>
+    <div class="status-badges">
+      <span id="dbBadge" class="badge badge-info">DB: Loading...</span>
+      <span id="stopBadge" class="badge badge-ok">System: Active</span>
+      <span id="dispatchBadge" class="badge badge-warn">External Dispatch: Gated</span>
+    </div>
+  </header>
+
+  <section id="revenueBanner" class="banner">
+    Checking verified customer revenue status...
+  </section>
+
+  <section class="filters-bar">
+    <div class="filter-group">
+      <label for="startDate">From</label>
+      <input type="date" id="startDate" />
+    </div>
+    <div class="filter-group">
+      <label for="endDate">To</label>
+      <input type="date" id="endDate" />
+    </div>
+    <div class="filter-group quick-ranges">
+      <button type="button" class="btn-secondary" data-days="7">7D</button>
+      <button type="button" class="btn-secondary" data-days="30">30D</button>
+      <button type="button" class="btn-secondary" data-days="90">90D</button>
+      <button type="button" class="btn-secondary" data-days="all">All</button>
+    </div>
+    <div class="filter-group">
+      <label for="industryFilter">Industry</label>
+      <select id="industryFilter"><option value="">All Industries</option></select>
+    </div>
+    <div class="filter-group">
+      <label for="stageFilter">Lead Stage</label>
+      <select id="stageFilter"><option value="">All Stages</option></select>
+    </div>
+    <div class="filter-actions">
+      <button type="button" id="applyFiltersBtn" class="btn-primary">Apply</button>
+      <button type="button" id="downloadCsvBtn" class="btn-secondary">Download CSV</button>
+      <button type="button" id="downloadJsonBtn" class="btn-secondary">Download JSON</button>
+    </div>
+  </section>
+
+  <main class="container">
+    <section class="kpi-grid" id="kpiGrid"></section>
+
+    <section class="charts-grid">
+      <div class="card">
+        <h2>Lead Pipeline Stages</h2>
+        <div id="pipelineChart" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <h2>Leads by Industry</h2>
+        <div id="industryChart" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <h2>Financial Overview (Verified Only)</h2>
+        <div id="financeChart" class="chart-box"></div>
+      </div>
+      <div class="card">
+        <h2>Agent Performance</h2>
+        <div id="agentChart" class="chart-box"></div>
+      </div>
+    </section>
+
+    <section class="tables-grid">
+      <div class="card">
+        <h2>Pending &amp; Recent Approvals</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>Agent</th><th>Type</th><th>Title</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="approvalsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Discovered Leads</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Business</th><th>Industry</th><th>Location</th><th>Website</th><th>Score</th><th>Stage</th></tr>
+            </thead>
+            <tbody id="leadsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card full-width">
+      <h2>Department Reports</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Department</th><th>Type</th><th>Title</th><th>Summary</th><th>Created</th></tr>
+          </thead>
+          <tbody id="reportsBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

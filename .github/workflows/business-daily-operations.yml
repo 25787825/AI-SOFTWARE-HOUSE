@@ -1,0 +1,68 @@
+name: AI Business Operations - Daily
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'Business job to execute'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - lead_discovery
+          - lead_qualification
+          - proposal_preparation
+          - marketing_content
+          - development_monitoring
+          - finance_review
+          - daily_management_report
+          - dashboard_refresh
+      dry_run:
+        description: 'Run without external discovery/uptime requests'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ai-business-daily-operations
+  cancel-in-progress: false
+
+jobs:
+  business-operations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Run Business Orchestrator
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          EMERGENCY_STOP: ${{ secrets.EMERGENCY_STOP }}
+        run: |
+          JOB_NAME="${{ github.event.inputs.job || 'all' }}"
+          DRY_FLAG=""
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            DRY_FLAG="--dry-run"
+          fi
+          python business_main.py --job "$JOB_NAME" $DRY_FLAG
+
+      - name: Upload Reports and Dashboard Snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: business-daily-reports
+          path: |
+            reports/
+            dashboard/data/dashboard_data.json
+          if-no-files-found: ignore

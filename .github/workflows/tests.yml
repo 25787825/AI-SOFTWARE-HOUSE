@@ -1,0 +1,36 @@
+name: Automated Tests & Regression Suite
+
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+  pull_request:
+    branches:
+      - main
+
+concurrency:
+  group: ci-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install requirements
+        run: pip install -r requirements.txt
+
+      - name: Run Unit and Regression Tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Smoke Test Business Orchestrator (Dry Run)
+        run: |
+          python business_main.py --job all --dry-run
+          python business_main.py --status

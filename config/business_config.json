@@ -5,6 +5,13 @@
   "default_currency": "USD",
   "emergency_stop": false,
   "allow_external_dispatch": false,
+  "email_provider": {
+    "enabled": false,
+    "provider": "smtp"
+  },
+  "social_publishing": {
+    "enabled": false
+  },
   "database": {
     "sqlite_path": "data/business.db",
     "prefer_postgres_if_configured": true

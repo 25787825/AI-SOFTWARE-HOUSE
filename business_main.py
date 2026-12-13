@@ -107,65 +107,76 @@ def _dispatch_job(
 
     if job_name == "lead_discovery":
         res = hunter.run_discovery(max_cities=max_cities, dry_run=dry_run)
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "lead_qualification":
-        res = sales.run_qualification()
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        res = sales.run_qualification(dry_run=dry_run)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "proposal_preparation":
-        res = sales.run_proposal_preparation(limit=limit)
-        sales.run_follow_up_scheduling()
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        res = sales.run_proposal_preparation(limit=limit, dry_run=dry_run)
+        if not dry_run:
+            sales.run_follow_up_scheduling(dry_run=False)
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "marketing_content":
-        res = marketing.run_marketing_cycle()
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        res = marketing.run_marketing_cycle(dry_run=dry_run)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "development_monitoring":
         res = dev.run_monitoring(dry_run=dry_run, run_tests=False)
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "finance_review":
-        res = finance.run_financial_review()
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        res = finance.run_financial_review(dry_run=dry_run)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "daily_management_report":
-        res = ceo.generate_daily_management_report(db=db)
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        res = ceo.generate_daily_management_report(db=db, dry_run=dry_run)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "weekly_report":
-        res = ceo.generate_weekly_report(db=db)
-        write_dashboard_snapshot(db, config, base_dir=base_dir)
+        res = ceo.generate_weekly_report(db=db, dry_run=dry_run)
+        if not dry_run:
+            write_dashboard_snapshot(db, config, base_dir=base_dir)
         return res
 
     if job_name == "dashboard_refresh":
+        if dry_run:
+            return {"job": "dashboard_refresh", "status": "completed", "dry_run": True, "read_only": True}
         snap = write_dashboard_snapshot(db, config, base_dir=base_dir)
         return {"job": "dashboard_refresh", "status": "completed", "snapshot_path": str(snap)}
 
     # job_name == "all"
     results: Dict[str, Any] = {}
     results["business_hunter"] = hunter.run_discovery(max_cities=max_cities, dry_run=dry_run)
-    results["sales_qualification"] = sales.run_qualification()
-    results["sales_proposals"] = sales.run_proposal_preparation(limit=limit)
-    results["sales_follow_ups"] = sales.run_follow_up_scheduling()
-    results["marketing_manager"] = marketing.run_marketing_cycle()
+    results["sales_qualification"] = sales.run_qualification(dry_run=dry_run)
+    results["sales_proposals"] = sales.run_proposal_preparation(limit=limit, dry_run=dry_run)
+    results["sales_follow_ups"] = sales.run_follow_up_scheduling(dry_run=dry_run)
+    results["marketing_manager"] = marketing.run_marketing_cycle(dry_run=dry_run)
     results["development_manager"] = dev.run_monitoring(dry_run=dry_run, run_tests=False)
-    results["finance_manager"] = finance.run_financial_review()
-    results["super_ceo"] = ceo.generate_daily_management_report(db=db)
-    snapshot = write_dashboard_snapshot(db, config, base_dir=base_dir)
+    results["finance_manager"] = finance.run_financial_review(dry_run=dry_run)
+    results["super_ceo"] = ceo.generate_daily_management_report(db=db, dry_run=dry_run)
+    snapshot = None if dry_run else write_dashboard_snapshot(db, config, base_dir=base_dir)
     return {
         "job": "all",
         "status": "completed",
         "dry_run": dry_run,
-        "snapshot_path": str(snapshot),
+        "read_only": dry_run,
+        "snapshot_path": str(snapshot) if snapshot else None,
         "departments": results,
     }
 

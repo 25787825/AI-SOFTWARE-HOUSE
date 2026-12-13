@@ -24,15 +24,43 @@ class MarketingManagerAgent(BaseBusinessAgent):
         self.services = load_services_catalogue(self.base_dir)
         self.company_name = self.config.get("company_name", "Desi AI Software House")
 
-    def run_marketing_cycle(self) -> Dict[str, Any]:
-        return self.execute_guarded("marketing_content", self._run_cycle_impl)
+    def run_marketing_cycle(self, dry_run: bool = False) -> Dict[str, Any]:
+        return self.execute_guarded("marketing_content", self._run_cycle_impl, dry_run=dry_run)
 
-    def _run_cycle_impl(self) -> Dict[str, Any]:
+    def publish_approved_post(self, campaign_id: int) -> Dict[str, Any]:
+        """Social media publishing is intentionally disabled until owner enables it."""
+        if not bool(self.config.get("allow_external_dispatch", False)):
+            raise PermissionError(
+                "Social media publishing is disabled (ALLOW_EXTERNAL_DISPATCH=false)."
+            )
+        raise PermissionError(
+            "Social media publishing integration is disabled by policy in Phase 3."
+        )
+
+    def _run_cycle_impl(self, dry_run: bool = False) -> Dict[str, Any]:
         agent_cfg = self.config.get("agents", {}).get(self.agent_name, {})
         posts_limit = int(agent_cfg.get("posts_per_run", 4))
         posters_limit = int(agent_cfg.get("posters_per_run", 2))
         calendar_days = int(agent_cfg.get("calendar_days", 14))
         channels = list(agent_cfg.get("channels", ["LinkedIn", "Facebook", "Instagram", "X"]))
+
+        if dry_run:
+            perf = self.analyze_performance()
+            return {
+                "summary": (
+                    f"[Dry-Run Read-Only] Would prepare {posts_limit} social post drafts, "
+                    f"{posters_limit} poster assets, and {calendar_days}-day calendar. "
+                    "Social publishing remains disabled."
+                ),
+                "items_processed": 0,
+                "planned_posts": min(posts_limit, len(self.services)),
+                "planned_posters": min(posters_limit, len(self.services)),
+                "channels": channels,
+                "social_publishing_enabled": False,
+                "performance": perf,
+                "dry_run": True,
+                "read_only": True,
+            }
 
         posts = self.generate_social_posts(limit=posts_limit, channels=channels)
         posters = self.generate_poster_assets(limit=posters_limit)

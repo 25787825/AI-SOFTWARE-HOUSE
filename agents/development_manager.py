@@ -196,10 +196,6 @@ class DevelopmentManagerAgent(BaseBusinessAgent):
             else {"ran": False, "summary": "Skipped"}
         )
 
-        out_dir = self.base_dir / "reports" / "development"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        today = datetime.now(timezone.utc).date().isoformat()
-        report_path = out_dir / f"technical_report_{today}.json"
         report_payload = {
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "dry_run": dry_run,
@@ -208,14 +204,29 @@ class DevelopmentManagerAgent(BaseBusinessAgent):
             "automated_tests": test_result,
             "deployment_policy": "Owner approval required before any production or destructive deployment.",
         }
-        report_path.write_text(json.dumps(report_payload, indent=2), encoding="utf-8")
-        rel_path = str(report_path.relative_to(self.base_dir))
 
         down_count = sum(1 for c in checks if c["status"] in ("down", "error"))
         summary = (
             f"Monitored {len(checks)} website(s) ({down_count} down/error), "
             f"generated {len(tasks)} technical task(s)."
         )
+        if dry_run:
+            return {
+                "summary": f"[Dry-Run Read-Only] {summary}",
+                "items_processed": len(checks),
+                "checks": checks,
+                "tasks": tasks,
+                "dry_run": True,
+                "read_only": True,
+            }
+
+        out_dir = self.base_dir / "reports" / "development"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        today = datetime.now(timezone.utc).date().isoformat()
+        report_path = out_dir / f"technical_report_{today}.json"
+        report_path.write_text(json.dumps(report_payload, indent=2), encoding="utf-8")
+        rel_path = str(report_path.relative_to(self.base_dir))
+
         self.db.save_department_report(
             department=self.agent_name,
             report_type="technical",

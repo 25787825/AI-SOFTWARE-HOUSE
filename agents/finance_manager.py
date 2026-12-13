@@ -21,12 +21,18 @@ class FinanceManagerAgent(BaseBusinessAgent):
         self.approval_gate = ApprovalGate(db)
         self.currency = self.config.get("default_currency", "USD")
 
-    def run_financial_review(self, start_date: str | None = None, end_date: str | None = None) -> Dict[str, Any]:
+    def run_financial_review(
+        self,
+        start_date: str | None = None,
+        end_date: str | None = None,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
         return self.execute_guarded(
             "finance_review",
             self._financial_review_impl,
             start_date=start_date,
             end_date=end_date,
+            dry_run=dry_run,
         )
 
     def record_client_project(
@@ -164,8 +170,24 @@ class FinanceManagerAgent(BaseBusinessAgent):
         self,
         start_date: str | None = None,
         end_date: str | None = None,
+        dry_run: bool = False,
     ) -> Dict[str, Any]:
         summary_data = self.calculate_financial_summary(start_date=start_date, end_date=end_date)
+        summary_text = (
+            f"Verified Revenue: {self.currency} {summary_data['verified_revenue']:,.2f} | "
+            f"Outstanding: {self.currency} {summary_data['outstanding_invoices']:,.2f} | "
+            f"Expenses: {self.currency} {summary_data['total_expenses']:,.2f} | "
+            f"Est. Profit: {self.currency} {summary_data['estimated_profit']:,.2f}"
+        )
+        if dry_run:
+            return {
+                "summary": f"[Dry-Run Read-Only] {summary_text}",
+                "items_processed": 0,
+                "financial_summary": summary_data,
+                "dry_run": True,
+                "read_only": True,
+            }
+
         out_dir = self.base_dir / "reports" / "finance"
         out_dir.mkdir(parents=True, exist_ok=True)
         month_tag = datetime.now(timezone.utc).strftime("%Y-%m")

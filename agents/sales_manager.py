@@ -25,14 +25,28 @@ class SalesManagerAgent(BaseBusinessAgent):
         self.company_name = self.config.get("company_name", "Desi AI Software House")
         self.currency = self.config.get("default_currency", "USD")
 
-    def run_qualification(self, min_score: int | None = None) -> Dict[str, Any]:
-        return self.execute_guarded("lead_qualification", self._qualify_impl, min_score=min_score)
+    def run_qualification(self, min_score: int | None = None, dry_run: bool = False) -> Dict[str, Any]:
+        return self.execute_guarded(
+            "lead_qualification",
+            self._qualify_impl,
+            min_score=min_score,
+            dry_run=dry_run,
+        )
 
-    def run_proposal_preparation(self, limit: int | None = None) -> Dict[str, Any]:
-        return self.execute_guarded("proposal_preparation", self._prepare_proposals_impl, limit=limit)
+    def run_proposal_preparation(self, limit: int | None = None, dry_run: bool = False) -> Dict[str, Any]:
+        return self.execute_guarded(
+            "proposal_preparation",
+            self._prepare_proposals_impl,
+            limit=limit,
+            dry_run=dry_run,
+        )
 
-    def run_follow_up_scheduling(self) -> Dict[str, Any]:
-        return self.execute_guarded("follow_up_scheduling", self._schedule_follow_ups_impl)
+    def run_follow_up_scheduling(self, dry_run: bool = False) -> Dict[str, Any]:
+        return self.execute_guarded(
+            "follow_up_scheduling",
+            self._schedule_follow_ups_impl,
+            dry_run=dry_run,
+        )
 
     def record_opt_out(self, lead_id: int, reason: str = "Recipient opted out") -> Dict[str, Any]:
         self.db.mark_lead_opted_out(lead_id, reason=reason)
@@ -53,7 +67,7 @@ class SalesManagerAgent(BaseBusinessAgent):
             self.db.update_lead_stage(int(comm["lead_id"]), "Contacted")
         return {"communication_id": communication_id, "status": "sent"}
 
-    def _qualify_impl(self, min_score: int | None = None) -> Dict[str, Any]:
+    def _qualify_impl(self, min_score: int | None = None, dry_run: bool = False) -> Dict[str, Any]:
         agent_cfg = self.config.get("agents", {}).get(self.agent_name, {})
         threshold = int(min_score if min_score is not None else agent_cfg.get("min_qualification_score", 50))
 
@@ -67,16 +81,27 @@ class SalesManagerAgent(BaseBusinessAgent):
             lead_id = int(lead["id"])
             score = int(lead.get("lead_score", 0))
             if score >= threshold:
-                self.db.update_lead_stage(lead_id, "Qualified")
+                if not dry_run:
+                    self.db.update_lead_stage(lead_id, "Qualified")
                 qualified_ids.append(lead_id)
             elif lead["stage"] == "New":
-                self.db.update_lead_stage(lead_id, "Researched")
+                if not dry_run:
+                    self.db.update_lead_stage(lead_id, "Researched")
                 researched_ids.append(lead_id)
 
         summary = (
             f"Evaluated {len(candidates)} leads (threshold {threshold}): "
             f"{len(qualified_ids)} qualified, {len(researched_ids)} marked Researched."
         )
+        if dry_run:
+            return {
+                "summary": f"[Dry-Run Read-Only] {summary}",
+                "items_processed": 0,
+                "would_qualify": qualified_ids,
+                "would_research": researched_ids,
+                "dry_run": True,
+                "read_only": True,
+            }
         self.db.save_department_report(
             department=self.agent_name,
             report_type="daily",
@@ -107,11 +132,25 @@ class SalesManagerAgent(BaseBusinessAgent):
             selected.append(self.services_by_id["website-development"])
         return selected
 
-    def _prepare_proposals_impl(self, limit: int | None = None) -> Dict[str, Any]:
+    def _prepare_proposals_impl(self, limit: int | None = None, dry_run: bool = False) -> Dict[str, Any]:
         agent_cfg = self.config.get("agents", {}).get(self.agent_name, {})
         max_items = int(limit if limit is not None else agent_cfg.get("max_proposals_per_run", 10))
         validity_days = int(agent_cfg.get("proposal_validity_days", 14))
         qualified_leads = self.db.list_leads(stage="Qualified", limit=max_items)
+
+        if dry_run:
+            eligible_ids = [
+                int(lead["id"])
+                for lead in qualified_leads
+                if validate_outreach_allowed(self.db, int(lead["id"]))[0]
+            ]
+            return {
+                "summary": f"[Dry-Run Read-Only] Would prepare {len(eligible_ids)} proposal(s) and quotation(s).",
+                "items_processed": 0,
+                "would_prepare_lead_ids": eligible_ids,
+                "dry_run": True,
+                "read_only": True,
+            }
 
         proposals_dir = self.base_dir / "reports" / "proposals"
         quotations_dir = self.base_dir / "reports" / "quotations"
@@ -245,7 +284,7 @@ class SalesManagerAgent(BaseBusinessAgent):
             "prepared": prepared,
         }
 
-    def _schedule_follow_ups_impl(self) -> Dict[str, Any]:
+    def _schedule_follow_ups_impl(self, dry_run: bool = False) -> Dict[str, Any]:
         agent_cfg = self.config.get("agents", {}).get(self.agent_name, {})
         delay_days = int(agent_cfg.get("default_follow_up_days", 3))
         due_date = (datetime.now(timezone.utc) + timedelta(days=delay_days)).date().isoformat()
@@ -254,6 +293,20 @@ class SalesManagerAgent(BaseBusinessAgent):
         eligible = self.db.list_leads(stage="Contacted", limit=100) + self.db.list_leads(
             stage="Interested", limit=100
         )
+
+        if dry_run:
+            eligible_ids = [
+                int(lead["id"])
+                for lead in eligible
+                if int(lead["id"]) not in existing and validate_outreach_allowed(self.db, int(lead["id"]))[0]
+            ]
+            return {
+                "summary": f"[Dry-Run Read-Only] Would schedule {len(eligible_ids)} follow-up(s) due {due_date}.",
+                "items_processed": 0,
+                "would_schedule_lead_ids": eligible_ids,
+                "dry_run": True,
+                "read_only": True,
+            }
 
         created = 0
         for lead in eligible:

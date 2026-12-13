@@ -33,7 +33,9 @@ class TestOrchestrator(unittest.TestCase):
             self.assertEqual(rc, 0)
             out = json.loads(buf.getvalue())
             self.assertEqual(out["status"], "completed")
-            self.assertTrue((root / "dashboard" / "data" / "dashboard_data.json").is_file())
+            self.assertTrue(out["dry_run"])
+            self.assertTrue(out["read_only"])
+            self.assertFalse((root / "dashboard" / "data" / "dashboard_data.json").is_file())
 
             status_buf = io.StringIO()
             with redirect_stdout(status_buf):
@@ -41,7 +43,18 @@ class TestOrchestrator(unittest.TestCase):
             self.assertEqual(rc2, 0)
             status_out = json.loads(status_buf.getvalue())
             self.assertFalse(status_out["emergency_stop"])
-            self.assertGreaterEqual(status_out["pending_approvals"], 1)
+            self.assertEqual(status_out["pending_approvals"], 0)
+
+            live_buf = io.StringIO()
+            with redirect_stdout(live_buf):
+                rc3 = business_main.main(["--job", "marketing_content"], base_dir=root)
+            self.assertEqual(rc3, 0)
+            self.assertTrue((root / "dashboard" / "data" / "dashboard_data.json").is_file())
+
+            status_buf2 = io.StringIO()
+            with redirect_stdout(status_buf2):
+                business_main.main(["--status"], base_dir=root)
+            self.assertGreaterEqual(json.loads(status_buf2.getvalue())["pending_approvals"], 1)
 
             stop_buf = io.StringIO()
             with redirect_stdout(stop_buf):

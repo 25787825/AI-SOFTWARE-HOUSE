@@ -112,6 +112,57 @@
         </table>
       </div>
     </section>
+
+    <section class="card full-width" id="storageMonitoringSection">
+      <div class="section-header-row">
+        <div>
+          <h2>Hybrid Storage &amp; Windows Media Sync Monitoring</h2>
+          <p class="subtitle">Supabase Cloud Delivery + Windows Local Storage (<code>C:\desi hood cars</code>)</p>
+        </div>
+        <div class="storage-filters">
+          <div class="filter-group">
+            <label for="storageSiteFilter">Website</label>
+            <select id="storageSiteFilter"><option value="">All Websites</option></select>
+          </div>
+          <div class="filter-group">
+            <label for="storageStartDate">From</label>
+            <input type="date" id="storageStartDate" />
+          </div>
+          <div class="filter-group">
+            <label for="storageEndDate">To</label>
+            <input type="date" id="storageEndDate" />
+          </div>
+          <button type="button" id="applyStorageFiltersBtn" class="btn-primary">Filter Storage</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid storage-kpi-grid" id="storageKpiGrid"></div>
+
+      <div class="tables-grid">
+        <div>
+          <h3>Recent Synchronization Jobs</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Website</th><th>File</th><th>Direction</th><th>Status</th><th>Attempts</th><th>Completed</th></tr>
+              </thead>
+              <tbody id="syncJobsBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div>
+          <h3>Recent Backups &amp; Recovery Tests</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>Type</th><th>Status</th><th>Files</th><th>Verified</th><th>Created</th></tr>
+              </thead>
+              <tbody id="backupRunsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script src="app.js"></script>

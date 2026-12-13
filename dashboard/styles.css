@@ -132,3 +132,31 @@ table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
 th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--surface); }
 .empty-note { color: var(--muted); font-size: 0.85rem; }
+
+.section-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.storage-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.storage-kpi-grid { margin-bottom: 16px; }
+.card h3 { margin: 8px 0; font-size: 0.92rem; color: #cbd5e1; }
+.status-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.status-online { background: rgba(34, 197, 94, 0.16); color: #86efac; }
+.status-offline { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }

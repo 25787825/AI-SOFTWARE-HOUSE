@@ -135,11 +135,3 @@ class BaseBusinessAgent:
                     error_message=str(exc),
                 )
             raise
-                handle,
-                self.agent_name,
-                job_name,
-                status="failed",
-                summary=f"Failed: {exc}",
-                error_message=str(exc),
-            )
-            raise

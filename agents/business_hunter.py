@@ -102,20 +102,7 @@ class BusinessHunterAgent(BaseBusinessAgent):
         if dry_run:
             summary = (
                 f"Dry-run lead discovery prepared for {len(selected_locations)} locations "
-                f"and {len(target_industries)} industries. No external queries sent."
-            )
-            self.db.save_department_report(
-                department=self.agent_name,
-                report_type="daily",
-                title="Business Hunter Discovery (Dry Run)",
-                summary=summary,
-                metrics={
-                    "dry_run": True,
-                    "locations_planned": selected_locations,
-                    "industries_planned": target_industries,
-                    "new_leads": 0,
-                    "duplicates_skipped": 0,
-                },
+                f"and {len(target_industries)} industries. Read-only mode: no external queries or DB writes."
             )
             return {
                 "summary": summary,
@@ -123,7 +110,9 @@ class BusinessHunterAgent(BaseBusinessAgent):
                 "new_leads": 0,
                 "duplicates_skipped": 0,
                 "locations_searched": selected_locations,
+                "industries_planned": target_industries,
                 "dry_run": True,
+                "read_only": True,
             }
 
         raw_records: List[Dict[str, Any]] = []

@@ -190,7 +190,14 @@ class SuperCEO:
             recs.append("Continue scheduled department cadence and review weekly executive metrics.")
         return recs
 
-    def _run_guarded_report(self, job_name: str, report_kind: str, db=None, output_dir: Path | str | None = None) -> Dict[str, Any]:
+    def _run_guarded_report(
+        self,
+        job_name: str,
+        report_kind: str,
+        db=None,
+        output_dir: Path | str | None = None,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
         database = self._require_db(db)
         cfg = self._load_cfg()
         from core.controls import ExecutionLock, LockAcquisitionError, is_agent_enabled, is_emergency_stop_active
@@ -199,14 +206,22 @@ class SuperCEO:
         audit = AgentExecutionLogger(database)
         stopped, stop_reason = is_emergency_stop_active(cfg, self.base_dir)
         if stopped:
-            handle = audit.start("super_ceo", job_name, {"blocked": True})
-            audit.finish(handle, "super_ceo", job_name, "blocked_emergency_stop", summary=stop_reason)
-            return {"agent": "super_ceo", "job": job_name, "status": "blocked_emergency_stop", "reason": stop_reason}
+            if not dry_run:
+                handle = audit.start("super_ceo", job_name, {"blocked": True})
+                audit.finish(handle, "super_ceo", job_name, "blocked_emergency_stop", summary=stop_reason)
+            return {
+                "agent": "super_ceo",
+                "job": job_name,
+                "status": "blocked_emergency_stop",
+                "reason": stop_reason,
+                "dry_run": dry_run,
+            }
 
         if not is_agent_enabled("super_ceo", cfg):
-            handle = audit.start("super_ceo", job_name, {"disabled": True})
-            audit.finish(handle, "super_ceo", job_name, "skipped_disabled", summary="super_ceo is disabled")
-            return {"agent": "super_ceo", "job": job_name, "status": "skipped_disabled"}
+            if not dry_run:
+                handle = audit.start("super_ceo", job_name, {"disabled": True})
+                audit.finish(handle, "super_ceo", job_name, "skipped_disabled", summary="super_ceo is disabled")
+            return {"agent": "super_ceo", "job": job_name, "status": "skipped_disabled", "dry_run": dry_run}
 
         lock_cfg = cfg.get("locks", {})
         lock_dir = Path(lock_cfg.get("lock_dir", "data/locks"))
@@ -214,23 +229,25 @@ class SuperCEO:
             lock_dir = self.base_dir / lock_dir
         ttl = int(lock_cfg.get("lock_ttl_seconds", 3600))
 
-        handle = audit.start("super_ceo", job_name)
+        handle = None if dry_run else audit.start("super_ceo", job_name)
         try:
             with ExecutionLock(f"super_ceo_{job_name}", lock_dir=lock_dir, ttl_seconds=ttl):
-                payload = self._build_executive_report(database, cfg, report_kind, output_dir)
-                audit.finish(
-                    handle,
-                    "super_ceo",
-                    job_name,
-                    status="completed",
-                    summary=payload["summary"],
-                    items_processed=1,
-                    metadata=payload,
-                )
-                return {"agent": "super_ceo", "job": job_name, "status": "completed", **payload}
+                payload = self._build_executive_report(database, cfg, report_kind, output_dir, dry_run=dry_run)
+                if handle is not None:
+                    audit.finish(
+                        handle,
+                        "super_ceo",
+                        job_name,
+                        status="completed",
+                        summary=payload["summary"],
+                        items_processed=1,
+                        metadata=payload,
+                    )
+                return {"agent": "super_ceo", "job": job_name, "status": "completed", "dry_run": dry_run, **payload}
         except LockAcquisitionError as exc:
-            audit.finish(handle, "super_ceo", job_name, "skipped_locked", summary=str(exc), error_message=str(exc))
-            return {"agent": "super_ceo", "job": job_name, "status": "skipped_locked", "reason": str(exc)}
+            if handle is not None:
+                audit.finish(handle, "super_ceo", job_name, "skipped_locked", summary=str(exc), error_message=str(exc))
+            return {"agent": "super_ceo", "job": job_name, "status": "skipped_locked", "reason": str(exc), "dry_run": dry_run}
 
     def _build_executive_report(
         self,
@@ -238,10 +255,9 @@ class SuperCEO:
         cfg: Dict[str, Any],
         report_kind: str,
         output_dir: Path | str | None = None,
+        dry_run: bool = False,
     ) -> Dict[str, Any]:
         today = datetime.now(timezone.utc).date().isoformat()
-        target_dir = Path(output_dir) if output_dir else (self.base_dir / "reports" / "executive")
-        target_dir.mkdir(parents=True, exist_ok=True)
 
         coordination = self.coordinate_departments(db=database)
         tasks = self.assign_tasks(db=database)
@@ -267,6 +283,22 @@ class SuperCEO:
             "recent_department_reports_count": len(recent_reports),
         }
 
+        kpis = coordination["performance"]
+        summary = (
+            f"{report_kind.title()} report generated: {kpis['total_leads']} leads, "
+            f"{kpis['pending_approvals']} pending approval(s), "
+            f"verified revenue USD {kpis['monthly_revenue']:,.2f}."
+        )
+        if dry_run:
+            return {
+                "summary": f"[Dry-Run Read-Only] {summary}",
+                "report_data": report_data,
+                "dry_run": True,
+                "read_only": True,
+            }
+
+        target_dir = Path(output_dir) if output_dir else (self.base_dir / "reports" / "executive")
+        target_dir.mkdir(parents=True, exist_ok=True)
         md_path = target_dir / f"{report_kind}_management_report_{today}.md"
         json_path = target_dir / f"{report_kind}_management_report_{today}.json"
         json_path.write_text(json.dumps(report_data, indent=2), encoding="utf-8")
@@ -331,8 +363,18 @@ class SuperCEO:
             "report_data": report_data,
         }
 
-    def generate_daily_management_report(self, db=None, output_dir: Path | str | None = None) -> Dict[str, Any]:
-        return self._run_guarded_report("daily_management_report", "daily", db=db, output_dir=output_dir)
+    def generate_daily_management_report(
+        self,
+        db=None,
+        output_dir: Path | str | None = None,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        return self._run_guarded_report("daily_management_report", "daily", db=db, output_dir=output_dir, dry_run=dry_run)
 
-    def generate_weekly_report(self, db=None, output_dir: Path | str | None = None) -> Dict[str, Any]:
-        return self._run_guarded_report("weekly_report", "weekly", db=db, output_dir=output_dir)
+    def generate_weekly_report(
+        self,
+        db=None,
+        output_dir: Path | str | None = None,
+        dry_run: bool = False,
+    ) -> Dict[str, Any]:
+        return self._run_guarded_report("weekly_report", "weekly", db=db, output_dir=output_dir, dry_run=dry_run)

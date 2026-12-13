@@ -8,6 +8,7 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 
@@ -15,6 +16,118 @@ from database.models import LEAD_STAGES
 
 
 SCHEMA_DIR = Path(__file__).resolve().parent
+
+
+def _normalize_row(row: Any) -> Dict[str, Any]:
+    """Convert SQLite Row or PostgreSQL dict row to plain JSON-friendly dict."""
+    if row is None:
+        return {}
+    out: Dict[str, Any] = {}
+    for k, v in dict(row).items():
+        if isinstance(v, datetime):
+            out[k] = v.isoformat()
+        elif isinstance(v, Decimal):
+            out[k] = float(v)
+        else:
+            out[k] = v
+    return out
+
+
+def _decode_json_value(raw: Any, default: Any) -> Any:
+    if raw is None:
+        return default
+    if isinstance(raw, (dict, list)):
+        return raw
+    if isinstance(raw, str):
+        try:
+            return json.loads(raw) if raw else default
+        except json.JSONDecodeError:
+            return default
+    return default
+
+
+def _translate_qmarks_to_percent_s(sql: str) -> str:
+    """Replace ? parameter placeholders with %s outside single-quoted SQL literals."""
+    out: List[str] = []
+    in_single = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            if in_single and i + 1 < n and sql[i + 1] == "'":
+                out.append("''")
+                i += 2
+                continue
+            in_single = not in_single
+            out.append(ch)
+        elif ch == "?" and not in_single:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class _PgCursorAdapter:
+    """Adapts a PostgreSQL cursor to match sqlite3.Cursor patterns used in BusinessDatabase."""
+
+    def __init__(self, cursor: Any, lastrowid: Optional[int] = None) -> None:
+        self._cursor = cursor
+        self.lastrowid = lastrowid or 0
+
+    def fetchone(self) -> Optional[Dict[str, Any]]:
+        row = self._cursor.fetchone()
+        return _normalize_row(row) if row is not None else None
+
+    def fetchall(self) -> List[Dict[str, Any]]:
+        rows = self._cursor.fetchall()
+        return [_normalize_row(r) for r in rows]
+
+
+class _PgConnectionAdapter:
+    """Adapts psycopg2/psycopg connections to support sqlite3-style execute() & lastrowid."""
+
+    def __init__(self, conn: Any, driver_name: str) -> None:
+        self._conn = conn
+        self._driver_name = driver_name
+
+    def _new_cursor(self) -> Any:
+        if self._driver_name == "psycopg2":
+            import psycopg2.extras  # type: ignore
+
+            return self._conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor)
+        return self._conn.cursor()
+
+    def execute(self, sql: str, params: Tuple[Any, ...] = ()) -> _PgCursorAdapter:
+        pg_sql = _translate_qmarks_to_percent_s(sql).strip()
+        is_insert = pg_sql.upper().startswith("INSERT INTO ")
+        needs_returning = is_insert and "RETURNING " not in pg_sql.upper()
+        if needs_returning:
+            pg_sql = pg_sql.rstrip(";") + " RETURNING id"
+
+        cur = self._new_cursor()
+        cur.execute(pg_sql, params)
+        lastrowid = 0
+        if needs_returning:
+            inserted = cur.fetchone()
+            if inserted is not None:
+                row_dict = dict(inserted)
+                lastrowid = int(row_dict.get("id") or 0)
+        return _PgCursorAdapter(cur, lastrowid=lastrowid)
+
+    def executescript(self, sql_script: str) -> None:
+        cur = self._conn.cursor()
+        cur.execute(sql_script)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 
 def utc_now_iso() -> str:
@@ -81,19 +194,23 @@ class BusinessDatabase:
         self.live_postgres_connected = False
         self.postgres_status_detail = "DATABASE_URL not configured; using local SQLite store."
         self.backend = "sqlite"
+        self._pg_driver: Any = None
+        self._pg_driver_name: str = ""
 
         if self.database_url.startswith(("postgres://", "postgresql://")):
             self._probe_postgres()
 
-        if self.db_path != ":memory:":
+        if self.backend == "sqlite" and self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
         self._memory_conn: Optional[sqlite3.Connection] = None
 
     def _probe_postgres(self) -> None:
         driver = None
+        driver_name = ""
         for mod_name in ("psycopg2", "psycopg"):
             try:
                 driver = __import__(mod_name)
+                driver_name = mod_name
                 break
             except ImportError:
                 continue
@@ -110,9 +227,11 @@ class BusinessDatabase:
         try:
             conn = driver.connect(self.database_url, connect_timeout=5)
             conn.close()
+            self._pg_driver = driver
+            self._pg_driver_name = driver_name
             self.live_postgres_connected = True
             self.backend = "postgresql"
-            self.postgres_status_detail = "Connected to live PostgreSQL database."
+            self.postgres_status_detail = f"Connected to live PostgreSQL database via {driver_name}."
         except Exception as exc:
             self.postgres_status_detail = (
                 f"PostgreSQL connection unavailable ({exc}). "
@@ -122,7 +241,25 @@ class BusinessDatabase:
                 raise RuntimeError(self.postgres_status_detail) from exc
 
     @contextmanager
-    def _connect(self) -> Iterable[sqlite3.Connection]:
+    def _connect(self) -> Iterable[Any]:
+        if self.backend == "postgresql" and self._pg_driver is not None:
+            if self._pg_driver_name == "psycopg":
+                from psycopg.rows import dict_row  # type: ignore
+
+                raw_conn = self._pg_driver.connect(self.database_url, row_factory=dict_row)
+            else:
+                raw_conn = self._pg_driver.connect(self.database_url)
+            adapter = _PgConnectionAdapter(raw_conn, self._pg_driver_name)
+            try:
+                yield adapter
+                adapter.commit()
+            except Exception:
+                adapter.rollback()
+                raise
+            finally:
+                adapter.close()
+            return
+
         if self.db_path == ":memory:":
             if self._memory_conn is None:
                 self._memory_conn = sqlite3.connect(":memory:")
@@ -147,15 +284,27 @@ class BusinessDatabase:
             self._memory_conn = None
 
     def initialize_schema(self) -> None:
+        if self.backend == "postgresql":
+            pg_schema = (SCHEMA_DIR / "schema_postgres.sql").read_text(encoding="utf-8")
+            with self._connect() as conn:
+                conn.executescript(pg_schema)
+            return
         sqlite_schema = (SCHEMA_DIR / "schema_sqlite.sql").read_text(encoding="utf-8")
         with self._connect() as conn:
             conn.executescript(sqlite_schema)
 
     def get_table_names(self) -> List[str]:
         with self._connect() as conn:
-            rows = conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-            ).fetchall()
+            if self.backend == "postgresql":
+                rows = conn.execute(
+                    "SELECT table_name AS name FROM information_schema.tables "
+                    "WHERE table_schema = 'public' AND table_type = 'BASE TABLE' "
+                    "ORDER BY table_name"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+                ).fetchall()
         return [row["name"] for row in rows]
 
     def get_connection_status(self) -> Dict[str, Any]:
@@ -365,7 +514,7 @@ class BusinessDatabase:
         now = utc_now_iso()
         with self._connect() as conn:
             conn.execute(
-                "UPDATE leads SET opted_out = 1, opt_out_reason = ?, stage = 'Lost', updated_at = ? WHERE id = ?",
+                "UPDATE leads SET opted_out = TRUE, opt_out_reason = ?, stage = 'Lost', updated_at = ? WHERE id = ?",
                 (reason, now, lead_id),
             )
             conn.execute(
@@ -382,17 +531,11 @@ class BusinessDatabase:
             rows = conn.execute("SELECT * FROM contacts WHERE lead_id = ?", (lead_id,)).fetchall()
         return [dict(r) for r in rows]
 
-    def _decode_lead(self, row: sqlite3.Row) -> Dict[str, Any]:
-        item = dict(row)
-        item["opted_out"] = bool(item.get("opted_out", 0))
-        try:
-            item["recommended_services"] = json.loads(item.get("recommended_services") or "[]")
-        except json.JSONDecodeError:
-            item["recommended_services"] = []
-        try:
-            item["metadata"] = json.loads(item.get("metadata") or "{}")
-        except json.JSONDecodeError:
-            item["metadata"] = {}
+    def _decode_lead(self, row: Any) -> Dict[str, Any]:
+        item = _normalize_row(row)
+        item["opted_out"] = bool(item.get("opted_out", False))
+        item["recommended_services"] = _decode_json_value(item.get("recommended_services"), [])
+        item["metadata"] = _decode_json_value(item.get("metadata"), {})
         return item
 
     # --- Proposals, Quotations, Communications, Follow-ups ---
@@ -847,11 +990,8 @@ class BusinessDatabase:
                 ).fetchall()
         results = []
         for r in rows:
-            item = dict(r)
-            try:
-                item["metrics"] = json.loads(item.get("metrics_json") or "{}")
-            except json.JSONDecodeError:
-                item["metrics"] = {}
+            item = _normalize_row(r)
+            item["metrics"] = _decode_json_value(item.get("metrics_json"), {})
             results.append(item)
         return results
 
@@ -891,11 +1031,8 @@ class BusinessDatabase:
             row = conn.execute("SELECT * FROM approval_queue WHERE id = ?", (approval_id,)).fetchone()
         if not row:
             return None
-        item = dict(row)
-        try:
-            item["payload"] = json.loads(item.get("payload_json") or "{}")
-        except json.JSONDecodeError:
-            item["payload"] = {}
+        item = _normalize_row(row)
+        item["payload"] = _decode_json_value(item.get("payload_json"), {})
         return item
 
     def list_approvals(self, status: str | None = None, limit: int = 100) -> List[Dict[str, Any]]:
@@ -911,11 +1048,8 @@ class BusinessDatabase:
                 ).fetchall()
         items = []
         for r in rows:
-            d = dict(r)
-            try:
-                d["payload"] = json.loads(d.get("payload_json") or "{}")
-            except json.JSONDecodeError:
-                d["payload"] = {}
+            d = _normalize_row(r)
+            d["payload"] = _decode_json_value(d.get("payload_json"), {})
             items.append(d)
         return items
 

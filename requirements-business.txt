@@ -1,3 +1,2 @@
 requests
-# Optional PostgreSQL driver when DATABASE_URL points to PostgreSQL:
-# psycopg2-binary>=2.9.9
+psycopg2-binary>=2.9.9

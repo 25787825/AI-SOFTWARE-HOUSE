@@ -21,9 +21,9 @@ on:
           - daily_management_report
           - dashboard_refresh
       dry_run:
-        description: 'Run without external discovery/uptime requests'
+        description: 'Run in read-only dry-run mode (recommended until live operations are activated)'
         required: false
-        default: false
+        default: true
         type: boolean
 
 concurrency:
@@ -44,25 +44,39 @@ jobs:
       - name: Install requirements
         run: pip install -r requirements.txt
 
+      - name: Restore Persisted Business Database (SQLite fallback)
+        uses: actions/cache@v4
+        with:
+          path: data/business.db
+          key: business-db-${{ github.run_id }}
+          restore-keys: |
+            business-db-
+
       - name: Run Business Orchestrator
         env:
           OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           EMERGENCY_STOP: ${{ secrets.EMERGENCY_STOP }}
+          ALLOW_EXTERNAL_DISPATCH: 'false'
+          EMAIL_PROVIDER_ENABLED: 'false'
+          SOCIAL_PUBLISHING_ENABLED: 'false'
         run: |
           JOB_NAME="${{ github.event.inputs.job || 'all' }}"
-          DRY_FLAG=""
-          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
-            DRY_FLAG="--dry-run"
+          DRY_FLAG="--dry-run"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.dry_run }}" = "false" ]; then
+            DRY_FLAG=""
+          elif [ "${{ github.event_name }}" = "schedule" ] && [ "${{ vars.LIVE_OPERATIONS_ENABLED }}" = "true" ]; then
+            DRY_FLAG=""
           fi
           python business_main.py --job "$JOB_NAME" $DRY_FLAG
 
-      - name: Upload Reports and Dashboard Snapshot
+      - name: Upload Reports, Database Snapshot, and Dashboard
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: business-daily-reports
           path: |
+            data/business.db
             reports/
             dashboard/data/dashboard_data.json
           if-no-files-found: ignore

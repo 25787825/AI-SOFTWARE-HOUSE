@@ -389,6 +389,16 @@ class TestHybridStorageSystem(unittest.TestCase):
         # Same-website admin allowed
         self.assertEqual(self.db.get_media_record(self.cars_admin_ctx, cars_media["id"])["id"], cars_media["id"])
 
+        # Website list isolation in SQLite
+        self.assertEqual(
+            [s["slug"] for s in self.db.list_visible_sites(self.cars_ctx)],
+            ["desi-hood-cars"],
+        )
+        self.assertEqual(
+            [s["slug"] for s in self.db.list_visible_sites(self.school_ctx)],
+            ["shining-stars-pre-school"],
+        )
+
         # Sensitive medical/PHI gate requires MFA + medical permission
         med_site = self.db.register_site(
             slug="clinic-portal",
@@ -451,17 +461,141 @@ class TestHybridStorageSystem(unittest.TestCase):
         # Optional live PostgreSQL RLS verification when TEST_DATABASE_URL is configured (e.g. CI)
         pg_url = os.environ.get("TEST_DATABASE_URL", "").strip()
         if pg_url:
+            import uuid
+
             pg_db = HybridStorageDatabase(database_url=pg_url, strict_postgres=True)
             try:
                 pg_db.apply_migrations()
                 self.assertTrue(pg_db.get_connection_status()["all_tables_present"])
+                self.assertTrue(pg_db.is_rls_enforced_for_role("hybrid_rls_user"))
+
+                pg_cars = pg_db.get_site_by_slug("desi-hood-cars")
+                pg_school = pg_db.get_site_by_slug("shining-stars-pre-school")
+                self.assertIsNotNone(pg_cars)
+                self.assertIsNotNone(pg_school)
+
+                # Unauthenticated / anonymous RLS session sees zero websites (default-deny)
                 with pg_db._connect(set_owner_context=False) as conn:
-                    cars_row = conn.execute("SELECT id FROM sites WHERE slug = 'desi-hood-cars'").fetchone()
-                    self.assertIsNotNone(cars_row)
+                    anon_visible = conn.execute("SELECT slug FROM sites").fetchall()
+                    self.assertEqual(anon_visible, [])
+
+                    # Consumer scoped to desi-hood-cars sees ONLY desi-hood-cars
                     conn.execute("SELECT set_config('app.current_role', 'consumer', true)")
-                    conn.execute("SELECT set_config('app.current_site_id', ?, true)", (cars_row["id"],))
-                    visible = conn.execute("SELECT slug FROM sites").fetchall()
+                    conn.execute("SELECT set_config('app.current_site_id', ?, true)", (pg_cars["id"],))
+                    visible = conn.execute("SELECT slug FROM sites ORDER BY slug ASC").fetchall()
                     self.assertEqual([r["slug"] for r in visible], ["desi-hood-cars"])
+
+                # Verify list_visible_sites and customer/medical RLS on live PostgreSQL
+                suffix = uuid.uuid4().hex[:8]
+                c1_prof = pg_db.create_user_profile(
+                    site_id=pg_cars["id"],
+                    email=f"pg-car1-{suffix}@example.test",
+                    full_name="PG Car Consumer 1",
+                    role="consumer",
+                )
+                c2_prof = pg_db.create_user_profile(
+                    site_id=pg_cars["id"],
+                    email=f"pg-car2-{suffix}@example.test",
+                    full_name="PG Car Consumer 2",
+                    role="consumer",
+                )
+                s1_prof = pg_db.create_user_profile(
+                    site_id=pg_school["id"],
+                    email=f"pg-school1-{suffix}@example.test",
+                    full_name="PG School Consumer 1",
+                    role="consumer",
+                )
+                c1_ctx = AccessContext(profile_id=c1_prof["id"], site_id=pg_cars["id"], role="consumer")
+                c2_ctx = AccessContext(profile_id=c2_prof["id"], site_id=pg_cars["id"], role="consumer")
+                s1_ctx = AccessContext(profile_id=s1_prof["id"], site_id=pg_school["id"], role="consumer")
+
+                self.assertEqual(
+                    [s["slug"] for s in pg_db.list_visible_sites(c1_ctx)],
+                    ["desi-hood-cars"],
+                )
+                self.assertEqual(
+                    [s["slug"] for s in pg_db.list_visible_sites(s1_ctx)],
+                    ["shining-stars-pre-school"],
+                )
+
+                pg_c1 = pg_db.register_customer(
+                    ctx=c1_ctx,
+                    site_id=pg_cars["id"],
+                    full_name="PG Isolated Car Buyer 1",
+                    user_profile_id=c1_prof["id"],
+                )
+                pg_c2 = pg_db.register_customer(
+                    ctx=c2_ctx,
+                    site_id=pg_cars["id"],
+                    full_name="PG Isolated Car Buyer 2",
+                    user_profile_id=c2_prof["id"],
+                )
+                pg_s1 = pg_db.register_customer(
+                    ctx=s1_ctx,
+                    site_id=pg_school["id"],
+                    full_name="PG Isolated School Parent 1",
+                    user_profile_id=s1_prof["id"],
+                )
+
+                # Under real PostgreSQL RLS, c1 sees only pg_c1 (never pg_c2 or pg_s1)
+                with pg_db.rls_session(c1_ctx) as conn:
+                    rows = conn.execute(
+                        "SELECT id FROM customers WHERE id IN (?, ?, ?)",
+                        (pg_c1["id"], pg_c2["id"], pg_s1["id"]),
+                    ).fetchall()
+                    self.assertEqual([r["id"] for r in rows], [pg_c1["id"]])
+
+                # Medical PHI isolation under live PostgreSQL RLS
+                pg_med_site = pg_db.register_site(
+                    slug=f"clinic-pg-{suffix}",
+                    name="PG Clinic Portal",
+                    site_type="Hospital and Medical Website",
+                    is_sensitive_medical=True,
+                )
+                pg_med_staff = pg_db.create_user_profile(
+                    site_id=pg_med_site["id"],
+                    email=f"pg-nurse-{suffix}@clinic.example.test",
+                    full_name="PG Clinic Nurse",
+                    role="staff",
+                    mfa_verified=True,
+                )
+                pg_db.grant_permission(pg_med_site["id"], pg_med_staff["id"], "medical.read")
+                pg_db.grant_permission(pg_med_site["id"], pg_med_staff["id"], "medical.write")
+
+                med_no_mfa = AccessContext(
+                    profile_id=pg_med_staff["id"],
+                    site_id=pg_med_site["id"],
+                    role="staff",
+                    permissions={"medical.read", "medical.write"},
+                    mfa_verified=False,
+                )
+                med_auth = AccessContext(
+                    profile_id=pg_med_staff["id"],
+                    site_id=pg_med_site["id"],
+                    role="staff",
+                    permissions={"medical.read", "medical.write"},
+                    mfa_verified=True,
+                )
+                pg_patient = pg_db.register_customer(
+                    ctx=med_auth,
+                    site_id=pg_med_site["id"],
+                    full_name="PG PHI Patient",
+                    contains_phi=True,
+                )
+
+                with pg_db.rls_session(med_no_mfa) as conn:
+                    phi_rows = conn.execute(
+                        "SELECT id FROM customers WHERE id = ?",
+                        (pg_patient["id"],),
+                    ).fetchall()
+                    self.assertEqual(phi_rows, [])
+
+                with pg_db.rls_session(med_auth) as conn:
+                    phi_rows = conn.execute(
+                        "SELECT id FROM customers WHERE id = ?",
+                        (pg_patient["id"],),
+                    ).fetchall()
+                    self.assertEqual([r["id"] for r in phi_rows], [pg_patient["id"]])
             finally:
                 pg_db.close()
 

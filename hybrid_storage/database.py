@@ -132,6 +132,7 @@ class HybridStorageDatabase:
         "sync_agent_heartbeats",
         "backup_runs",
     ]
+    RLS_ROLE_CANDIDATES: Tuple[str, ...] = ("hybrid_rls_user", "authenticated")
 
     def __init__(
         self,
@@ -191,8 +192,42 @@ class HybridStorageDatabase:
             if self.strict_postgres:
                 raise RuntimeError(self.status_detail) from exc
 
+    def _current_role_bypasses_rls(self, adapter: _PgConnectionAdapter) -> bool:
+        row = adapter.execute(
+            "SELECT (rolsuper OR rolbypassrls) AS bypasses FROM pg_roles WHERE rolname = current_user"
+        ).fetchone()
+        return bool(row and row.get("bypasses"))
+
+    def _resolve_rls_role(self, adapter: _PgConnectionAdapter) -> Optional[str]:
+        placeholders = ", ".join(["?"] * len(self.RLS_ROLE_CANDIDATES))
+        rows = adapter.execute(
+            f"SELECT rolname FROM pg_roles WHERE rolname IN ({placeholders}) AND NOT rolsuper AND NOT rolbypassrls",
+            self.RLS_ROLE_CANDIDATES,
+        ).fetchall()
+        available = {str(r["rolname"]) for r in rows}
+        for candidate in self.RLS_ROLE_CANDIDATES:
+            if candidate in available:
+                return candidate
+        return None
+
+    def is_rls_enforced_for_role(self, role_name: str = "hybrid_rls_user") -> bool:
+        """Return True on PostgreSQL when role_name exists with NOSUPERUSER and NOBYPASSRLS."""
+        if self.backend != "postgresql" or role_name not in self.RLS_ROLE_CANDIDATES:
+            return False
+        with self._connect(set_owner_context=False, enforce_rls=False) as conn:
+            row = conn.execute(
+                "SELECT (NOT rolsuper AND NOT rolbypassrls) AS enforced FROM pg_roles WHERE rolname = ?",
+                (role_name,),
+            ).fetchone()
+        return bool(row and row.get("enforced"))
+
     @contextmanager
-    def _connect(self, set_owner_context: bool = True) -> Iterable[Any]:
+    def _connect(
+        self,
+        set_owner_context: bool = True,
+        access_context: Optional[AccessContext] = None,
+        enforce_rls: Optional[bool] = None,
+    ) -> Iterable[Any]:
         if self.backend == "postgresql" and self._pg_driver is not None:
             if self._pg_driver_name == "psycopg":
                 from psycopg.rows import dict_row  # type: ignore
@@ -202,7 +237,29 @@ class HybridStorageDatabase:
                 raw_conn = self._pg_driver.connect(self.database_url)
             adapter = _PgConnectionAdapter(raw_conn, self._pg_driver_name)
             try:
-                if set_owner_context:
+                should_enforce_rls = (
+                    access_context is not None
+                    or enforce_rls is True
+                    or (enforce_rls is None and not set_owner_context)
+                )
+                if should_enforce_rls:
+                    if self._current_role_bypasses_rls(adapter):
+                        rls_role = self._resolve_rls_role(adapter)
+                        if rls_role is None:
+                            raise AuthorizationError(
+                                "Cannot enforce PostgreSQL RLS: session role bypasses RLS and no NOBYPASSRLS runtime role is available."
+                            )
+                        # rls_role is strictly allowlisted from RLS_ROLE_CANDIDATES
+                        adapter.execute(f"SET LOCAL ROLE {rls_role}")
+                    if access_context is not None:
+                        adapter.execute("SELECT set_config('app.current_role', ?, true)", (access_context.role,))
+                        adapter.execute("SELECT set_config('app.current_site_id', ?, true)", (access_context.site_id or "",))
+                        adapter.execute("SELECT set_config('app.current_profile_id', ?, true)", (access_context.profile_id or "",))
+                        adapter.execute(
+                            "SELECT set_config('app.mfa_verified', ?, true)",
+                            ("true" if access_context.mfa_verified else "false",),
+                        )
+                elif set_owner_context:
                     adapter.execute("SELECT set_config('app.current_role', 'owner', true)")
                 yield adapter
                 adapter.commit()
@@ -236,12 +293,19 @@ class HybridStorageDatabase:
             self._memory_conn.close()
             self._memory_conn = None
 
+    @contextmanager
+    def rls_session(self, ctx: AccessContext) -> Iterable[Any]:
+        """Open a transaction scoped to the authenticated AccessContext with PostgreSQL RLS enforced."""
+        actor = AuthorizationService.require_authenticated(ctx)
+        with self._connect(set_owner_context=False, access_context=actor, enforce_rls=True) as conn:
+            yield conn
+
     def apply_migrations(self) -> List[str]:
         """Apply SQL migrations idempotently for PostgreSQL or SQLite."""
         applied: List[str] = []
         if self.backend == "postgresql":
             migration_files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-            with self._connect(set_owner_context=False) as conn:
+            with self._connect(set_owner_context=False, enforce_rls=False) as conn:
                 conn.execute(
                     """
                     CREATE TABLE IF NOT EXISTS hybrid_schema_migrations (
@@ -375,6 +439,23 @@ class HybridStorageDatabase:
     def list_sites(self) -> List[Dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute("SELECT * FROM sites ORDER BY slug ASC").fetchall()
+            return [_normalize_row(r) for r in rows]
+
+    def list_visible_sites(self, ctx: AccessContext) -> List[Dict[str, Any]]:
+        """List websites visible to the authenticated actor under strict website isolation."""
+        actor = AuthorizationService.require_authenticated(ctx)
+        if self.backend == "postgresql":
+            with self.rls_session(actor) as conn:
+                rows = conn.execute("SELECT * FROM sites ORDER BY slug ASC").fetchall()
+                return [_normalize_row(r) for r in rows]
+        with self._connect() as conn:
+            if actor.role in ("owner", "sync_agent"):
+                rows = conn.execute("SELECT * FROM sites ORDER BY slug ASC").fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM sites WHERE id = ? ORDER BY slug ASC",
+                    (actor.site_id,),
+                ).fetchall()
             return [_normalize_row(r) for r in rows]
 
     def create_user_profile(

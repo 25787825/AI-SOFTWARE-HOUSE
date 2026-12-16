@@ -204,6 +204,114 @@
           </tr>
         `).join("")
       : `<tr><td colspan="5" class="empty-note">No department reports yet.</td></tr>`;
+
+    renderStorageMonitoring(payload.storage_monitoring || {});
+  }
+
+  function fmtBytes(bytes) {
+    const n = Number(bytes || 0);
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  function renderStorageMonitoring(storage) {
+    const kpis = storage.kpis || {};
+    const sites = (storage.sites || []).map((s) => s.slug).filter(Boolean);
+    populateSelect("storageSiteFilter", sites, "All Websites");
+
+    const cards = [
+      { label: "Total Consumers", value: kpis.total_consumers ?? 0 },
+      { label: "Total Uploaded Photos", value: kpis.total_uploaded_photos ?? 0 },
+      { label: "Local Storage Usage", value: fmtBytes(kpis.local_storage_bytes) },
+      { label: "Cloud Storage Usage", value: fmtBytes(kpis.cloud_storage_bytes) },
+      { label: "Pending Sync Jobs", value: kpis.pending_sync_jobs ?? 0 },
+      { label: "Synced Photos", value: kpis.synced_photos ?? 0 },
+      { label: "Failed Uploads", value: kpis.failed_uploads ?? 0 },
+      { label: "Last Successful Sync", value: kpis.last_successful_sync ? String(kpis.last_successful_sync).slice(0, 19) : "Never" },
+      {
+        label: "Windows Agent Status",
+        html: `<span class="status-pill ${kpis.windows_agent_status === "online" ? "status-online" : "status-offline"}">${esc((kpis.windows_agent_status || "offline").toUpperCase())}</span>`
+      },
+      { label: "Backup Status", value: kpis.backup_status || "not_run" }
+    ];
+
+    const grid = document.getElementById("storageKpiGrid");
+    if (grid) {
+      grid.innerHTML = cards.map((c) => `
+        <div class="kpi-card">
+          <div class="kpi-label">${esc(c.label)}</div>
+          <div class="kpi-value">${c.html ? c.html : esc(c.value)}</div>
+        </div>
+      `).join("");
+    }
+
+    const jobs = storage.recent_sync_jobs || [];
+    const jobsBody = document.getElementById("syncJobsBody");
+    if (jobsBody) {
+      jobsBody.innerHTML = jobs.length
+        ? jobs.map((j) => `
+            <tr>
+              <td>${esc(j.site_slug)}</td>
+              <td>${esc(j.original_filename)}</td>
+              <td>${esc(j.direction)}</td>
+              <td>${esc(j.status)}</td>
+              <td>${esc(j.attempt_count)}</td>
+              <td>${esc(j.completed_at ? String(j.completed_at).slice(0, 19) : "—")}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="6" class="empty-note">No synchronization jobs recorded yet.</td></tr>`;
+    }
+
+    const backups = storage.recent_backups || [];
+    const backupsBody = document.getElementById("backupRunsBody");
+    if (backupsBody) {
+      backupsBody.innerHTML = backups.length
+        ? backups.map((b) => `
+            <tr>
+              <td>${esc(b.backup_type)}</td>
+              <td>${esc(b.status)}</td>
+              <td>${esc(b.file_count)}</td>
+              <td>${b.recovery_verified ? "Verified" : "Pending"}</td>
+              <td>${esc(String(b.created_at || "").slice(0, 19))}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="5" class="empty-note">No backups recorded yet.</td></tr>`;
+    }
+  }
+
+  async function loadStorageFiltered() {
+    const siteSlug = document.getElementById("storageSiteFilter")?.value || "";
+    const s = document.getElementById("storageStartDate")?.value || "";
+    const e = document.getElementById("storageEndDate")?.value || "";
+    const params = new URLSearchParams();
+    if (siteSlug) params.set("site_id", siteSlug);
+    if (s) params.set("start_date", s);
+    if (e) params.set("end_date", e);
+    const qs = params.toString();
+
+    if (apiMode) {
+      try {
+        const resp = await fetch(`/api/storage/dashboard${qs ? "?" + qs : ""}`);
+        if (resp.ok) {
+          const data = await resp.json();
+          renderStorageMonitoring(data);
+          return;
+        }
+      } catch (_) {
+        // Fallback below
+      }
+    }
+
+    if (latestPayload && latestPayload.storage_monitoring) {
+      renderStorageMonitoring(latestPayload.storage_monitoring);
+    }
+  }
+
+  const storageApplyBtn = document.getElementById("applyStorageFiltersBtn");
+  if (storageApplyBtn) {
+    storageApplyBtn.addEventListener("click", loadStorageFiltered);
   }
 
   document.getElementById("applyFiltersBtn").addEventListener("click", loadData);

@@ -9,8 +9,71 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List
 
-from core.config_loader import REPO_ROOT, load_services_catalogue
+from core.config_loader import REPO_ROOT, load_services_catalogue, load_websites_config
 from core.controls import is_agent_enabled, is_emergency_stop_active
+from hybrid_storage.database import HybridStorageDatabase
+
+
+def build_storage_dashboard_section(
+    storage_db: HybridStorageDatabase | None = None,
+    base_dir: Path | str | None = None,
+    site_slug: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> Dict[str, Any]:
+    """Build the 10-metric hybrid storage & Windows sync monitoring section."""
+    root = Path(base_dir) if base_dir else REPO_ROOT
+    if storage_db is not None:
+        return storage_db.get_storage_dashboard_metrics(
+            site_slug=site_slug,
+            start_date=start_date,
+            end_date=end_date,
+        )
+
+    candidate_db = root / "data" / "hybrid_storage.db"
+    if candidate_db.is_file():
+        temp_db = HybridStorageDatabase(db_path=candidate_db, database_url="")
+        try:
+            status = temp_db.get_connection_status()
+            if status.get("all_tables_present"):
+                return temp_db.get_storage_dashboard_metrics(
+                    site_slug=site_slug,
+                    start_date=start_date,
+                    end_date=end_date,
+                )
+        finally:
+            temp_db.close()
+
+    websites = load_websites_config(root).get("websites", [])
+    return {
+        "filters": {
+            "site_slug": site_slug,
+            "start_date": start_date,
+            "end_date": end_date,
+        },
+        "kpis": {
+            "total_consumers": 0,
+            "total_uploaded_photos": 0,
+            "local_storage_bytes": 0,
+            "cloud_storage_bytes": 0,
+            "pending_sync_jobs": 0,
+            "synced_photos": 0,
+            "failed_uploads": 0,
+            "last_successful_sync": None,
+            "windows_agent_status": "offline",
+            "backup_status": "not_run",
+        },
+        "agent_heartbeat": None,
+        "latest_backup": None,
+        "latest_verified_recovery": None,
+        "sites": [
+            {"id": w.get("id"), "slug": w.get("id"), "name": w.get("id"), "domain": w.get("url"), "site_type": w.get("type"), "status": "active"}
+            for w in websites
+        ],
+        "recent_sync_jobs": [],
+        "recent_media": [],
+        "recent_backups": [],
+    }
 
 
 def build_dashboard_payload(
@@ -21,8 +84,10 @@ def build_dashboard_payload(
     end_date: str | None = None,
     industry: str | None = None,
     stage: str | None = None,
+    storage_db: HybridStorageDatabase | None = None,
+    site_slug: str | None = None,
 ) -> Dict[str, Any]:
-    """Assemble all 12 KPIs, chart datasets, filtered tables, and honest system status."""
+    """Assemble all 12 KPIs, chart datasets, filtered tables, storage metrics, and honest system status."""
     root = Path(base_dir) if base_dir else REPO_ROOT
     metrics = db.get_dashboard_metrics(
         start_date=start_date,
@@ -78,6 +143,13 @@ def build_dashboard_payload(
         },
         "kpis": kpis,
         "charts": metrics["charts"],
+        "storage_monitoring": build_storage_dashboard_section(
+            storage_db=storage_db,
+            base_dir=root,
+            site_slug=site_slug,
+            start_date=start_date,
+            end_date=end_date,
+        ),
         "tables": {
             "leads": leads,
             "approvals": approvals,

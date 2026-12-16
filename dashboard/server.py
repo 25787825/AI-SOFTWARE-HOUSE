@@ -13,10 +13,22 @@ from urllib.parse import parse_qs, urlparse
 
 from core.approval import ApprovalGate
 from core.config_loader import REPO_ROOT
-from dashboard.generator import build_dashboard_payload, export_report_csv, export_report_json
+from dashboard.generator import (
+    build_dashboard_payload,
+    build_storage_dashboard_section,
+    export_report_csv,
+    export_report_json,
+)
+from hybrid_storage.security import (
+    AccessContext,
+    AuthorizationError,
+    LocalSessionTokenManager,
+    PathSecurityError,
+)
 
 
 APPROVAL_ACTION_RE = re.compile(r"^/api/approvals/(\d+)/(approve|reject)$")
+MEDIA_CONTENT_RE = re.compile(r"^/api/media/([A-Za-z0-9-]+)/content$")
 
 
 class _DashboardHTTPServer(ThreadingHTTPServer):
@@ -29,11 +41,17 @@ class _DashboardHTTPServer(ThreadingHTTPServer):
         db,
         config: Dict[str, Any],
         base_dir: Path,
+        storage_db=None,
+        media_display=None,
+        token_manager: LocalSessionTokenManager | None = None,
     ) -> None:
         self.db = db
         self.config = config
         self.base_dir = base_dir
         self.dashboard_dir = base_dir / "dashboard"
+        self.storage_db = storage_db
+        self.media_display = media_display
+        self.token_manager = token_manager or LocalSessionTokenManager()
         super().__init__(server_address, RequestHandlerClass)
 
 
@@ -86,8 +104,65 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
                 end_date=q("end_date"),
                 industry=q("industry"),
                 stage=q("stage"),
+                storage_db=self.server.storage_db,
+                site_slug=q("site_id"),
             )
             self._send_json(HTTPStatus.OK, payload)
+            return
+
+        if path == "/api/storage/dashboard":
+            storage_payload = build_storage_dashboard_section(
+                storage_db=self.server.storage_db,
+                base_dir=self.server.base_dir,
+                site_slug=q("site_id"),
+                start_date=q("start_date"),
+                end_date=q("end_date"),
+            )
+            self._send_json(HTTPStatus.OK, storage_payload)
+            return
+
+        media_match = MEDIA_CONTENT_RE.match(path)
+        if media_match:
+            if self.server.media_display is None:
+                self._send_json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": "Local media service not configured."})
+                return
+            auth_header = (self.headers.get("Authorization") or "").strip()
+            if not auth_header.lower().startswith("bearer "):
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": "Bearer authentication token required."})
+                return
+            token = auth_header[7:].strip()
+            try:
+                ctx = self.server.token_manager.verify_token(
+                    token,
+                    ip_address=self.client_address[0] if self.client_address else "127.0.0.1",
+                    user_agent=self.headers.get("User-Agent") or "browser",
+                )
+            except AuthorizationError as exc:
+                self._send_json(HTTPStatus.UNAUTHORIZED, {"error": str(exc)})
+                return
+
+            media_id = media_match.group(1)
+            try:
+                data, mime_type, sha256_hex, safe_filename = self.server.media_display.stream_local_media(ctx, media_id)
+            except AuthorizationError as exc:
+                self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+                return
+            except FileNotFoundError:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": "Media file not found."})
+                return
+            except PathSecurityError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", mime_type)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "private, max-age=60")
+            self.send_header("ETag", f'"{sha256_hex}"')
+            self.send_header("Content-Disposition", f'inline; filename="{safe_filename}"')
+            self.end_headers()
+            self.wfile.write(data)
             return
 
         if path == "/api/export":
@@ -179,6 +254,18 @@ def create_server(
     host: str = "127.0.0.1",
     port: int = 8080,
     base_dir: Path | str | None = None,
+    storage_db=None,
+    media_display=None,
+    token_manager: LocalSessionTokenManager | None = None,
 ) -> _DashboardHTTPServer:
     root = Path(base_dir) if base_dir else REPO_ROOT
-    return _DashboardHTTPServer((host, port), DashboardRequestHandler, db=db, config=config, base_dir=root)
+    return _DashboardHTTPServer(
+        (host, port),
+        DashboardRequestHandler,
+        db=db,
+        config=config,
+        base_dir=root,
+        storage_db=storage_db,
+        media_display=media_display,
+        token_manager=token_manager,
+    )
